@@ -1,0 +1,1090 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== FIRM & USER ====================
+
+model Firm {
+  id                     String   @id @default(cuid())
+  name                   String
+  slug                   String   @unique
+  email                  String
+  phone                  String?
+
+  // Address
+  addressStreet1         String?
+  addressStreet2         String?
+  addressCity            String?
+  addressState           String?
+  addressPostalCode      String?
+  addressCountry         String?
+
+  // Settings
+  timezone               String   @default("America/New_York")
+  dateFormat             String   @default("MM/dd/yyyy")
+  currency               String   @default("USD")
+  fiscalYearStart        Int      @default(1)
+  defaultHourlyRate      Decimal  @default(150) @db.Decimal(10, 2)
+  invoicePrefix          String   @default("INV-")
+  invoiceNextNumber      Int      @default(1001)
+  brandingColor          String?
+  logoUrl                String?
+  documentRetentionDays  Int      @default(2555)
+  autoReminders          Boolean  @default(true)
+  reminderDaysBefore     Int[]    @default([7, 3, 1])
+
+  // Subscription
+  subscription           String   @default("starter")
+  stripeConnectAccountId String?
+
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  // Relations
+  firmUsers              FirmUser[]
+  clients                Client[]
+  documents              Document[]
+  folders                Folder[]
+  tasks                  Task[]
+  taskTemplates          TaskTemplate[]
+  projects               Project[]
+  timeEntries            TimeEntry[]
+  invoices               Invoice[]
+  payments               Payment[]
+  engagements            Engagement[]
+  workflows              WorkflowTemplate[]
+  automationRules        AutomationRule[]
+  dashboards             Dashboard[]
+  reports                Report[]
+  alerts                 Alert[]
+  notifications          Notification[]
+  secureLinks            SecureLink[]
+  retentionPolicies      RetentionPolicy[]
+
+  @@index([slug])
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  avatarUrl      String?
+  phone          String?
+  isActive       Boolean   @default(true)
+  emailVerified  Boolean   @default(false)
+  lastLoginAt    DateTime?
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  // Relations
+  firmUsers      FirmUser[]
+  refreshTokens  RefreshToken[]
+
+  @@index([email])
+}
+
+model FirmUser {
+  id          String   @id @default(cuid())
+  firmId      String
+  userId      String
+  role        String   @default("staff")
+  title       String?
+  hourlyRate  Decimal? @db.Decimal(10, 2)
+  permissions String[] @default([])
+  isOwner     Boolean  @default(false)
+  invitedAt   DateTime?
+  joinedAt    DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  firm        Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Relations for assignments
+  assignedTasks      Task[]       @relation("TaskAssignee")
+  createdTasks       Task[]       @relation("TaskCreator")
+  timeEntries        TimeEntry[]
+  uploadedDocuments  Document[]   @relation("DocumentUploader")
+  createdInvoices    Invoice[]
+  createdClients     Client[]     @relation("ClientCreator")
+  assignedClients    Client[]     @relation("ClientAssignee")
+
+  @@unique([firmId, userId])
+  @@index([firmId])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ==================== CLIENT ====================
+
+model Client {
+  id                String    @id @default(cuid())
+  firmId            String
+  type              String    @default("individual")
+  status            String    @default("active")
+
+  name              String
+  displayName       String?
+  email             String?
+  phone             String?
+  website           String?
+
+  // Address
+  addressStreet1    String?
+  addressStreet2    String?
+  addressCity       String?
+  addressState      String?
+  addressPostalCode String?
+  addressCountry    String?
+
+  // Tax info
+  taxId             String?
+  ein               String?
+  ssn               String?
+
+  primaryContactId  String?
+  assignedUserId    String?
+  createdById       String?
+
+  tags              String[]  @default([])
+  customFields      Json      @default("{}")
+
+  portalEnabled     Boolean   @default(false)
+  portalUserId      String?
+
+  notes             String?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  archivedAt        DateTime?
+
+  firm              Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  assignedUser      FirmUser? @relation("ClientAssignee", fields: [assignedUserId], references: [id])
+  createdBy         FirmUser? @relation("ClientCreator", fields: [createdById], references: [id])
+
+  // Relations
+  contacts          ClientContact[]
+  documents         Document[]
+  tasks             Task[]
+  projects          Project[]
+  timeEntries       TimeEntry[]
+  invoices          Invoice[]
+  engagements       Engagement[]
+
+  @@index([firmId])
+  @@index([firmId, status])
+  @@index([firmId, email])
+}
+
+model ClientContact {
+  id                     String  @id @default(cuid())
+  clientId               String
+  firmId                 String
+
+  firstName              String
+  lastName               String
+  email                  String?
+  phone                  String?
+  title                  String?
+
+  isPrimary              Boolean @default(false)
+  receivesCommunications Boolean @default(true)
+
+  portalAccess           Boolean @default(false)
+  portalUserId           String?
+
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  client                 Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@index([firmId])
+}
+
+// ==================== DOCUMENT ====================
+
+model Document {
+  id                String    @id @default(cuid())
+  firmId            String
+
+  name              String
+  originalName      String
+  mimeType          String
+  size              BigInt
+  extension         String
+
+  folderId          String?
+  clientId          String?
+  taskId            String?
+
+  storageKey        String
+  storageProvider   String    @default("s3")
+
+  status            String    @default("active")
+  processingStatus  String    @default("pending")
+
+  version           Int       @default(1)
+  parentVersionId   String?
+
+  category          String?
+  categoryConfidence Decimal? @db.Decimal(3, 2)
+
+  tags              String[]  @default([])
+  metadata          Json      @default("{}")
+  extractedData     Json?
+
+  ocrText           String?
+  ocrCompletedAt    DateTime?
+
+  checksum          String
+
+  uploadedById      String
+
+  retentionPolicyId String?
+  retentionExpiresAt DateTime?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  firm              Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  folder            Folder?   @relation(fields: [folderId], references: [id])
+  client            Client?   @relation(fields: [clientId], references: [id])
+  task              Task?     @relation(fields: [taskId], references: [id])
+  uploadedBy        FirmUser  @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  retentionPolicy   RetentionPolicy? @relation(fields: [retentionPolicyId], references: [id])
+
+  parentVersion     Document? @relation("DocumentVersions", fields: [parentVersionId], references: [id])
+  childVersions     Document[] @relation("DocumentVersions")
+
+  comments          DocumentComment[]
+  annotations       DocumentAnnotation[]
+
+  @@index([firmId])
+  @@index([firmId, folderId])
+  @@index([firmId, clientId])
+  @@index([firmId, status])
+  @@index([storageKey])
+}
+
+model Folder {
+  id                String    @id @default(cuid())
+  firmId            String
+  clientId          String?
+
+  name              String
+  parentId          String?
+  path              String
+
+  color             String?
+  icon              String?
+
+  retentionPolicyId String?
+
+  createdById       String
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  firm              Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  parent            Folder?   @relation("FolderHierarchy", fields: [parentId], references: [id])
+  children          Folder[]  @relation("FolderHierarchy")
+  documents         Document[]
+  retentionPolicy   RetentionPolicy? @relation(fields: [retentionPolicyId], references: [id])
+
+  @@unique([firmId, path])
+  @@index([firmId])
+  @@index([firmId, parentId])
+}
+
+model RetentionPolicy {
+  id            String   @id @default(cuid())
+  firmId        String
+
+  name          String
+  description   String?
+
+  retentionDays Int
+  action        String   @default("archive")
+
+  isDefault     Boolean  @default(false)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  firm          Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  documents     Document[]
+  folders       Folder[]
+
+  @@index([firmId])
+}
+
+model DocumentComment {
+  id              String    @id @default(cuid())
+  documentId      String
+  userId          String
+
+  content         String
+  pageNumber      Int?
+  positionX       Decimal?  @db.Decimal(10, 4)
+  positionY       Decimal?  @db.Decimal(10, 4)
+
+  parentCommentId String?
+
+  resolvedAt      DateTime?
+  resolvedById    String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  document        Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  parent          DocumentComment? @relation("CommentReplies", fields: [parentCommentId], references: [id])
+  replies         DocumentComment[] @relation("CommentReplies")
+
+  @@index([documentId])
+}
+
+model DocumentAnnotation {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+
+  type       String
+  pageNumber Int
+  color      String
+  data       Json
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+}
+
+model UploadSession {
+  id            String   @id @default(cuid())
+  firmId        String
+
+  fileName      String
+  fileSize      BigInt
+  mimeType      String
+
+  chunkSize     Int
+  totalChunks   Int
+  uploadedChunks Int[]   @default([])
+
+  storageKey    String
+
+  status        String   @default("pending")
+
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([firmId])
+  @@index([expiresAt])
+}
+
+// ==================== TASK ====================
+
+model Task {
+  id               String    @id @default(cuid())
+  firmId           String
+
+  title            String
+  description      String?
+
+  status           String    @default("not_started")
+  priority         String    @default("medium")
+
+  clientId         String?
+  projectId        String?
+  parentTaskId     String?
+
+  assigneeId       String?
+  createdById      String
+
+  dueDate          DateTime?
+  startDate        DateTime?
+  completedAt      DateTime?
+
+  estimatedMinutes Int?
+  actualMinutes    Int?
+
+  tags             String[]  @default([])
+  customFields     Json      @default("{}")
+
+  checklistItems   Json      @default("[]")
+
+  templateId       String?
+  templateInstanceId String?
+
+  recurrence       Json?
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  firm             Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  client           Client?   @relation(fields: [clientId], references: [id])
+  project          Project?  @relation(fields: [projectId], references: [id])
+  parentTask       Task?     @relation("TaskHierarchy", fields: [parentTaskId], references: [id])
+  subtasks         Task[]    @relation("TaskHierarchy")
+  assignee         FirmUser? @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  createdBy        FirmUser  @relation("TaskCreator", fields: [createdById], references: [id])
+  template         TaskTemplate? @relation(fields: [templateId], references: [id])
+
+  documents        Document[]
+  timeEntries      TimeEntry[]
+
+  @@index([firmId])
+  @@index([firmId, status])
+  @@index([firmId, assigneeId])
+  @@index([firmId, clientId])
+  @@index([firmId, dueDate])
+}
+
+model TaskTemplate {
+  id               String   @id @default(cuid())
+  firmId           String
+
+  name             String
+  description      String?
+  category         String?
+
+  tasks            Json     @default("[]")
+
+  estimatedMinutes Int?
+
+  triggers         Json     @default("[]")
+
+  isActive         Boolean  @default(true)
+
+  createdById      String
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  firm             Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  taskInstances    Task[]
+
+  @@index([firmId])
+}
+
+// ==================== PROJECT & ENGAGEMENT ====================
+
+model Project {
+  id              String    @id @default(cuid())
+  firmId          String
+  clientId        String
+
+  name            String
+  description     String?
+  code            String?
+
+  status          String    @default("active")
+  type            String    @default("other")
+
+  budgetType      String?
+  budgetHours     Decimal?  @db.Decimal(10, 2)
+  budgetAmount    Decimal?  @db.Decimal(12, 2)
+
+  hourlyRate      Decimal?  @db.Decimal(10, 2)
+  fixedFee        Decimal?  @db.Decimal(12, 2)
+
+  startDate       DateTime?
+  endDate         DateTime?
+
+  managerId       String?
+  teamMemberIds   String[]  @default([])
+
+  billingSchedule Json?
+
+  tags            String[]  @default([])
+
+  totalHours      Decimal   @default(0) @db.Decimal(10, 2)
+  totalBilled     Decimal   @default(0) @db.Decimal(12, 2)
+  totalCollected  Decimal   @default(0) @db.Decimal(12, 2)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  archivedAt      DateTime?
+
+  firm            Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  client          Client    @relation(fields: [clientId], references: [id])
+
+  tasks           Task[]
+  timeEntries     TimeEntry[]
+
+  @@index([firmId])
+  @@index([firmId, clientId])
+  @@index([firmId, status])
+}
+
+model Engagement {
+  id           String    @id @default(cuid())
+  firmId       String
+  clientId     String
+
+  name         String
+  description  String?
+
+  status       String    @default("draft")
+
+  proposalId   String?
+
+  services     Json      @default("[]")
+
+  startDate    DateTime?
+  endDate      DateTime?
+
+  totalValue   Decimal   @default(0) @db.Decimal(12, 2)
+
+  signedAt     DateTime?
+  signedById   String?
+
+  documentIds  String[]  @default([])
+
+  createdById  String
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  firm         Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  client       Client    @relation(fields: [clientId], references: [id])
+
+  @@index([firmId])
+  @@index([firmId, clientId])
+  @@index([firmId, status])
+}
+
+// ==================== TIME & BILLING ====================
+
+model TimeEntry {
+  id               String    @id @default(cuid())
+  firmId           String
+
+  userId           String
+  clientId         String?
+  taskId           String?
+  projectId        String?
+
+  description      String?
+
+  date             DateTime
+  startTime        DateTime?
+  endTime          DateTime?
+  durationMinutes  Int
+
+  billable         Boolean   @default(true)
+  billed           Boolean   @default(false)
+  invoiceId        String?
+  invoiceLineItemId String?
+
+  hourlyRate       Decimal?  @db.Decimal(10, 2)
+  amount           Decimal?  @db.Decimal(12, 2)
+
+  status           String    @default("draft")
+  approvedById     String?
+  approvedAt       DateTime?
+
+  source           String    @default("manual")
+
+  tags             String[]  @default([])
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  firm             Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  user             FirmUser  @relation(fields: [userId], references: [id])
+  client           Client?   @relation(fields: [clientId], references: [id])
+  task             Task?     @relation(fields: [taskId], references: [id])
+  project          Project?  @relation(fields: [projectId], references: [id])
+  invoice          Invoice?  @relation(fields: [invoiceId], references: [id])
+
+  @@index([firmId])
+  @@index([firmId, userId])
+  @@index([firmId, clientId])
+  @@index([firmId, date])
+  @@index([firmId, billed])
+}
+
+model ActiveTimer {
+  id                String   @id @default(cuid())
+  firmId            String
+  userId            String
+
+  clientId          String?
+  taskId            String?
+  projectId         String?
+
+  description       String?
+
+  startedAt         DateTime
+  pausedAt          DateTime?
+  accumulatedSeconds Int      @default(0)
+
+  status            String   @default("running")
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([firmId, userId])
+  @@index([firmId])
+}
+
+model Invoice {
+  id                  String    @id @default(cuid())
+  firmId              String
+  clientId            String
+
+  invoiceNumber       String
+
+  status              String    @default("draft")
+
+  issueDate           DateTime
+  dueDate             DateTime
+  paidDate            DateTime?
+
+  lineItems           Json      @default("[]")
+
+  subtotal            Decimal   @db.Decimal(12, 2)
+  taxRate             Decimal?  @db.Decimal(5, 4)
+  taxAmount           Decimal   @default(0) @db.Decimal(12, 2)
+  discountType        String?
+  discountValue       Decimal?  @db.Decimal(12, 2)
+  discountAmount      Decimal   @default(0) @db.Decimal(12, 2)
+  total               Decimal   @db.Decimal(12, 2)
+
+  amountPaid          Decimal   @default(0) @db.Decimal(12, 2)
+  amountDue           Decimal   @db.Decimal(12, 2)
+
+  currency            String    @default("USD")
+
+  notes               String?
+  terms               String?
+  paymentInstructions String?
+
+  sentAt              DateTime?
+  viewedAt            DateTime?
+
+  reminders           Json      @default("[]")
+
+  createdById         String
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  firm                Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  client              Client    @relation(fields: [clientId], references: [id])
+  createdBy           FirmUser  @relation(fields: [createdById], references: [id])
+
+  timeEntries         TimeEntry[]
+  payments            Payment[]
+
+  @@unique([firmId, invoiceNumber])
+  @@index([firmId])
+  @@index([firmId, clientId])
+  @@index([firmId, status])
+  @@index([firmId, dueDate])
+}
+
+model Payment {
+  id                    String    @id @default(cuid())
+  firmId                String
+  invoiceId             String
+
+  amount                Decimal   @db.Decimal(12, 2)
+
+  method                String
+
+  transactionId         String?
+  stripePaymentIntentId String?
+
+  status                String    @default("pending")
+
+  paidAt                DateTime
+
+  notes                 String?
+
+  createdAt             DateTime  @default(now())
+
+  firm                  Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  invoice               Invoice   @relation(fields: [invoiceId], references: [id])
+
+  @@index([firmId])
+  @@index([invoiceId])
+  @@index([stripePaymentIntentId])
+}
+
+// ==================== WORKFLOW ====================
+
+model WorkflowTemplate {
+  id          String   @id @default(cuid())
+  firmId      String
+
+  name        String
+  description String?
+  category    String?
+
+  steps       Json     @default("[]")
+  variables   Json     @default("[]")
+  triggers    Json     @default("[]")
+
+  isActive    Boolean  @default(true)
+
+  createdById String
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  firm        Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  instances   WorkflowInstance[]
+
+  @@index([firmId])
+}
+
+model WorkflowInstance {
+  id                 String    @id @default(cuid())
+  workflowTemplateId String
+  firmId             String
+
+  status             String    @default("pending")
+
+  triggerEvent       String
+  triggerData        Json      @default("{}")
+
+  variables          Json      @default("{}")
+
+  currentStepId      String?
+  completedStepIds   String[]  @default([])
+
+  startedAt          DateTime?
+  completedAt        DateTime?
+  failedAt           DateTime?
+
+  error              String?
+
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  workflowTemplate   WorkflowTemplate @relation(fields: [workflowTemplateId], references: [id])
+  stepExecutions     WorkflowStepExecution[]
+
+  @@index([firmId])
+  @@index([workflowTemplateId])
+  @@index([status])
+}
+
+model WorkflowStepExecution {
+  id                 String    @id @default(cuid())
+  workflowInstanceId String
+  stepId             String
+
+  status             String    @default("pending")
+
+  input              Json      @default("{}")
+  output             Json?
+
+  startedAt          DateTime?
+  completedAt        DateTime?
+
+  error              String?
+  retryCount         Int       @default(0)
+
+  createdAt          DateTime  @default(now())
+
+  workflowInstance   WorkflowInstance @relation(fields: [workflowInstanceId], references: [id], onDelete: Cascade)
+
+  @@index([workflowInstanceId])
+}
+
+model AutomationRule {
+  id                String   @id @default(cuid())
+  firmId            String
+
+  name              String
+  description       String?
+
+  triggerEvent      String
+  triggerConditions Json     @default("[]")
+
+  actions           Json     @default("[]")
+
+  isActive          Boolean  @default(true)
+
+  runCount          Int      @default(0)
+  lastRunAt         DateTime?
+
+  createdById       String
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  firm              Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId])
+  @@index([firmId, triggerEvent])
+}
+
+// ==================== ANALYTICS ====================
+
+model Dashboard {
+  id          String   @id @default(cuid())
+  firmId      String
+
+  name        String
+  description String?
+
+  isDefault   Boolean  @default(false)
+  isShared    Boolean  @default(false)
+
+  layout      Json     @default("{}")
+  widgets     Json     @default("[]")
+  filters     Json     @default("[]")
+
+  createdById String
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  firm        Firm     @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId])
+}
+
+model Report {
+  id          String    @id @default(cuid())
+  firmId      String
+
+  name        String
+  description String?
+
+  type        String
+  config      Json      @default("{}")
+
+  schedule    Json?
+
+  lastRunAt   DateTime?
+  lastRunStatus String?
+
+  createdById String
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  firm        Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  executions  ReportExecution[]
+
+  @@index([firmId])
+}
+
+model ReportExecution {
+  id          String    @id @default(cuid())
+  reportId    String
+
+  status      String    @default("pending")
+
+  startedAt   DateTime
+  completedAt DateTime?
+
+  rowCount    Int?
+  fileUrl     String?
+  fileSize    Int?
+
+  error       String?
+
+  report      Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+}
+
+model Alert {
+  id          String    @id @default(cuid())
+  firmId      String
+
+  name        String
+  description String?
+
+  type        String
+  condition   Json
+  actions     Json      @default("[]")
+
+  isActive    Boolean   @default(true)
+
+  lastTriggeredAt DateTime?
+  triggerCount    Int       @default(0)
+
+  createdById String
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  firm        Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+  events      AlertEvent[]
+
+  @@index([firmId])
+}
+
+model AlertEvent {
+  id              String   @id @default(cuid())
+  alertId         String
+
+  triggeredAt     DateTime
+  currentValue    Decimal  @db.Decimal(12, 2)
+  thresholdValue  Decimal  @db.Decimal(12, 2)
+
+  actionsExecuted Json     @default("[]")
+
+  alert           Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+}
+
+model MetricSnapshot {
+  id                  String   @id @default(cuid())
+  firmId              String
+  date                DateTime @db.Date
+
+  totalRevenue        Decimal  @db.Decimal(12, 2)
+  totalHours          Decimal  @db.Decimal(10, 2)
+  billableHours       Decimal  @db.Decimal(10, 2)
+  utilizationRate     Decimal  @db.Decimal(5, 4)
+  realizationRate     Decimal  @db.Decimal(5, 4)
+  collectionRate      Decimal  @db.Decimal(5, 4)
+  arBalance           Decimal  @db.Decimal(12, 2)
+  dso                 Int
+  activeClients       Int
+  activeTasks         Int
+  overdueTasks        Int
+
+  createdAt           DateTime @default(now())
+
+  @@unique([firmId, date])
+  @@index([firmId])
+  @@index([firmId, date])
+}
+
+// ==================== NOTIFICATIONS ====================
+
+model Notification {
+  id           String    @id @default(cuid())
+  firmId       String
+  userId       String
+
+  type         String
+
+  title        String
+  message      String
+
+  resourceType String?
+  resourceId   String?
+
+  actionUrl    String?
+
+  read         Boolean   @default(false)
+  readAt       DateTime?
+
+  emailSent    Boolean   @default(false)
+  emailSentAt  DateTime?
+
+  createdAt    DateTime  @default(now())
+
+  firm         Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, userId])
+  @@index([firmId, userId, read])
+}
+
+// ==================== SECURE LINKS ====================
+
+model SecureLink {
+  id            String    @id @default(cuid())
+  firmId        String
+
+  token         String    @unique
+
+  type          String
+  resourceType  String
+  resourceId    String
+
+  clientId      String?
+
+  permissions   String[]  @default([])
+
+  accessCode    String?
+
+  expiresAt     DateTime
+  maxUses       Int?
+  useCount      Int       @default(0)
+
+  lastAccessedAt DateTime?
+  lastAccessedIp String?
+
+  createdById   String
+
+  createdAt     DateTime  @default(now())
+
+  firm          Firm      @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([firmId])
+  @@index([expiresAt])
+}
+
+// ==================== JOBS ====================
+
+model JobQueue {
+  id          String    @id @default(cuid())
+  queue       String
+  jobId       String
+
+  status      String    @default("pending")
+
+  data        Json
+  result      Json?
+
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  completedAt DateTime?
+  failedAt    DateTime?
+
+  error       String?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([queue, jobId])
+  @@index([queue, status])
+  @@index([scheduledAt])
+}

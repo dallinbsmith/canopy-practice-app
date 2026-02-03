@@ -1,0 +1,30 @@
+{
+  "name": "canopy-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@8.15.0",
+  "scripts": {
+    "dev": "pnpm run --parallel dev",
+    "dev:api": "pnpm --filter @canopy/api dev",
+    "dev:web": "pnpm --filter @canopy/web dev",
+    "dev:portal": "pnpm --filter @canopy/portal dev",
+    "build": "pnpm run --parallel build",
+    "build:api": "pnpm --filter @canopy/api build",
+    "build:web": "pnpm --filter @canopy/web build",
+    "lint": "pnpm run --parallel lint",
+    "test": "pnpm run --parallel test",
+    "db:migrate": "pnpm --filter @canopy/api db:migrate",
+    "db:generate": "pnpm --filter @canopy/api db:generate",
+    "db:seed": "pnpm --filter @canopy/api db:seed",
+    "clean": "pnpm run --parallel clean && rm -rf node_modules"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3",
+    "eslint": "^8.56.0",
+    "prettier": "^3.2.0",
+    "@typescript-eslint/eslint-plugin": "^6.21.0",
+    "@typescript-eslint/parser": "^6.21.0"
+  }
+}
